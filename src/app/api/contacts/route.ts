@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { contactInputSchema, contactSearchQuerySchema } from "@/lib/validation/contact";
 import { Prisma } from "@prisma/client";
@@ -69,6 +71,11 @@ export async function GET(req: NextRequest) {
 // POST /api/contacts
 // 手動入力・OCR結果いずれも同じ形式のJSONで受け取る。
 export async function POST(req: NextRequest) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
   const body = await req.json();
   const parsed = contactInputSchema.safeParse(body);
 
@@ -100,6 +107,7 @@ export async function POST(req: NextRequest) {
       address: data.address || null,
       memo: data.memo || null,
       companyId,
+      createdById: session.user.id,
       nextActionDate: data.nextActionDate ? new Date(data.nextActionDate) : null,
       nextActionNote: data.nextActionNote || null,
       tags: data.tags?.length
