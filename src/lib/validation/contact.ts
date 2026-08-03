@@ -16,6 +16,7 @@ export const contactInputSchema = z.object({
     .optional()
     .or(z.literal("")),
   address: z.string().max(500).optional().or(z.literal("")),
+  cardImageUrl: z.string().max(500).optional().or(z.literal("")),
   memo: z.string().max(2000).optional().or(z.literal("")),
   tags: z.array(z.string()).optional().default([]),
   nextActionDate: z.string().optional().or(z.literal("")),

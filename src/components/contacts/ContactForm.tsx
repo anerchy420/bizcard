@@ -14,6 +14,7 @@ type FormState = {
   mobilePhone: string;
   email: string;
   address: string;
+  cardImageUrl: string;
   memo: string;
   tags: string; // カンマ区切りで入力してもらい、送信時に配列化する
   nextActionDate: string;
@@ -30,6 +31,7 @@ const emptyState: FormState = {
   mobilePhone: "",
   email: "",
   address: "",
+  cardImageUrl: "",
   memo: "",
   tags: "",
   nextActionDate: "",
@@ -47,6 +49,7 @@ function toFormState(c: ContactDto): FormState {
     mobilePhone: c.mobilePhone ?? "",
     email: c.email ?? "",
     address: c.address ?? "",
+    cardImageUrl: c.cardImageUrl ?? "",
     memo: c.memo ?? "",
     tags: c.tags.map((t) => t.tag.name).join(", "),
     nextActionDate: c.nextActionDate ? c.nextActionDate.slice(0, 10) : "",
@@ -54,16 +57,73 @@ function toFormState(c: ContactDto): FormState {
   };
 }
 
+type OcrExtracted = Partial<
+  Pick<
+    FormState,
+    "lastName" | "firstName" | "companyName" | "department" | "title" | "phone" | "mobilePhone" | "email" | "address"
+  >
+>;
+
 export function ContactForm({ initial }: { initial?: ContactDto }) {
   const router = useRouter();
   const [form, setForm] = useState<FormState>(initial ? toFormState(initial) : emptyState);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ocrRunning, setOcrRunning] = useState(false);
+  const [ocrError, setOcrError] = useState<string | null>(null);
+  const [ocrNotice, setOcrNotice] = useState<string | null>(null);
 
   const isEdit = Boolean(initial);
 
   function update<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((f) => ({ ...f, [key]: value }));
+  }
+
+  async function handleImageSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setOcrRunning(true);
+    setOcrError(null);
+    setOcrNotice(null);
+
+    try {
+      const body = new FormData();
+      body.append("image", file);
+
+      const res = await fetch("/api/contacts/ocr", { method: "POST", body });
+      if (!res.ok) {
+        const err = await res.json().catch(() => null);
+        throw new Error(typeof err?.error === "string" ? err.error : "画像のアップロードに失敗しました");
+      }
+
+      const result: { imageUrl: string; extracted: OcrExtracted; ocrError?: string } = await res.json();
+
+      setForm((f) => ({
+        ...f,
+        cardImageUrl: result.imageUrl,
+        // 既に入力済みの項目は上書きしない。空欄のみOCR候補で埋める。
+        lastName: f.lastName || result.extracted.lastName || "",
+        firstName: f.firstName || result.extracted.firstName || "",
+        companyName: f.companyName || result.extracted.companyName || "",
+        department: f.department || result.extracted.department || "",
+        title: f.title || result.extracted.title || "",
+        phone: f.phone || result.extracted.phone || "",
+        mobilePhone: f.mobilePhone || result.extracted.mobilePhone || "",
+        email: f.email || result.extracted.email || "",
+        address: f.address || result.extracted.address || "",
+      }));
+
+      if (result.ocrError) {
+        setOcrError(`画像はアップロードされましたが、OCRに失敗しました: ${result.ocrError}`);
+      } else {
+        setOcrNotice("OCRで自動入力しました。内容を必ず確認・修正してください。");
+      }
+    } catch (e) {
+      setOcrError(e instanceof Error ? e.message : "画像のアップロードに失敗しました");
+    } finally {
+      setOcrRunning(false);
+    }
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -81,6 +141,7 @@ export function ContactForm({ initial }: { initial?: ContactDto }) {
       mobilePhone: form.mobilePhone,
       email: form.email,
       address: form.address,
+      cardImageUrl: form.cardImageUrl,
       memo: form.memo,
       tags: form.tags
         .split(",")
@@ -119,6 +180,37 @@ export function ContactForm({ initial }: { initial?: ContactDto }) {
   return (
     <form onSubmit={handleSubmit} className="space-y-6 max-w-2xl">
       {error && <p className="text-sm text-red-600">{error}</p>}
+
+      <div className="rounded-md border border-dashed p-4 bg-slate-50">
+        <label className={label}>名刺画像をアップロード（OCRで自動入力）</label>
+        <input
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          onChange={handleImageSelected}
+          disabled={ocrRunning}
+          className="block text-sm"
+        />
+        {ocrRunning && <p className="text-sm text-slate-500 mt-2">OCR実行中...（数秒〜数十秒かかります）</p>}
+        {ocrNotice && <p className="text-sm text-brand-700 mt-2">{ocrNotice}</p>}
+        {ocrError && <p className="text-sm text-red-600 mt-2">{ocrError}</p>}
+        {form.cardImageUrl && (
+          <div className="mt-3 flex items-center gap-3">
+            {/* ローカルストレージ配信のみのため next/image ではなく素の img を使用 */}
+            <img
+              src={form.cardImageUrl}
+              alt="名刺画像プレビュー"
+              className="h-24 w-auto rounded border object-cover"
+            />
+            <button
+              type="button"
+              onClick={() => update("cardImageUrl", "")}
+              className="text-xs text-slate-500 hover:text-red-600"
+            >
+              画像を削除
+            </button>
+          </div>
+        )}
+      </div>
 
       <div className="grid grid-cols-2 gap-4">
         <div>

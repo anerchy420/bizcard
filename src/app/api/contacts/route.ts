@@ -105,6 +105,7 @@ export async function POST(req: NextRequest) {
       mobilePhone: data.mobilePhone || null,
       email: data.email || null,
       address: data.address || null,
+      cardImageUrl: data.cardImageUrl || null,
       memo: data.memo || null,
       companyId,
       createdById: session.user.id,

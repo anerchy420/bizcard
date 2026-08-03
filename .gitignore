@@ -5,3 +5,6 @@ public/uploads/*
 !public/uploads/.gitkeep
 next-env.d.ts
 *.tsbuildinfo
+/ocr-data/
+test-card*.png
+test_ocr*.js

@@ -28,13 +28,23 @@ export default async function ContactDetailPage({ params }: { params: { id: stri
   return (
     <div className="max-w-2xl space-y-6">
       <div className="flex items-start justify-between">
-        <div>
-          <h1 className="text-xl font-bold">{name}</h1>
-          <p className="text-slate-500 text-sm">
-            {contact.company?.name ?? "(会社名未登録)"}
-            {contact.department ? ` / ${contact.department}` : ""}
-            {contact.title ? ` / ${contact.title}` : ""}
-          </p>
+        <div className="flex items-start gap-4">
+          {contact.cardImageUrl && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={contact.cardImageUrl}
+              alt="名刺画像"
+              className="h-20 w-auto rounded border object-cover"
+            />
+          )}
+          <div>
+            <h1 className="text-xl font-bold">{name}</h1>
+            <p className="text-slate-500 text-sm">
+              {contact.company?.name ?? "(会社名未登録)"}
+              {contact.department ? ` / ${contact.department}` : ""}
+              {contact.title ? ` / ${contact.title}` : ""}
+            </p>
+          </div>
         </div>
         <div className="flex gap-2">
           <Link

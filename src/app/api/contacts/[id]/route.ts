@@ -62,6 +62,7 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       ...(data.mobilePhone !== undefined && { mobilePhone: data.mobilePhone || null }),
       ...(data.email !== undefined && { email: data.email || null }),
       ...(data.address !== undefined && { address: data.address || null }),
+      ...(data.cardImageUrl !== undefined && { cardImageUrl: data.cardImageUrl || null }),
       ...(data.memo !== undefined && { memo: data.memo || null }),
       ...(companyId !== undefined && { companyId }),
       ...(data.nextActionDate !== undefined && {
