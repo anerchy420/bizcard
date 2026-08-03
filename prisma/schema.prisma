@@ -1,0 +1,147 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  name         String?
+  role         Role     @default(MEMBER)
+  createdAt    DateTime @default(now())
+
+  contacts        Contact[]        @relation("CreatedBy")
+  interactionLogs InteractionLog[]
+  mailAccount     MailAccount?
+}
+
+enum Role {
+  ADMIN
+  MEMBER
+}
+
+model Company {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  domain    String?
+  memo      String?
+  createdAt DateTime @default(now())
+
+  contacts Contact[]
+}
+
+model Contact {
+  id           String   @id @default(cuid())
+  lastName     String?
+  firstName    String?
+  fullNameRaw  String?
+  department   String?
+  title        String?
+  phone        String?
+  mobilePhone  String?
+  email        String?
+  address      String?
+  cardImageUrl String?
+  memo         String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  company   Company? @relation(fields: [companyId], references: [id])
+  companyId String?
+
+  createdBy   User?   @relation("CreatedBy", fields: [createdById], references: [id])
+  createdById String?
+
+  tags            ContactTag[]
+  interactionLogs InteractionLog[]
+  emailThreads    EmailThread[]
+
+  nextActionDate DateTime?
+  nextActionNote String?
+
+  @@index([email])
+  @@index([companyId])
+}
+
+model Tag {
+  id       String       @id @default(cuid())
+  name     String       @unique
+  color    String?
+  contacts ContactTag[]
+}
+
+model ContactTag {
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  contactId String
+  tag       Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+  tagId     String
+
+  @@id([contactId, tagId])
+}
+
+enum InteractionType {
+  EMAIL
+  PHONE
+  MEETING
+  OTHER
+}
+
+model InteractionLog {
+  id           String          @id @default(cuid())
+  type         InteractionType
+  occurredAt   DateTime
+  content      String
+  nextActionAt DateTime?
+
+  contact   Contact @relation(fields: [contactId], references: [id], onDelete: Cascade)
+  contactId String
+
+  loggedBy   User?   @relation(fields: [loggedById], references: [id])
+  loggedById String?
+
+  createdAt DateTime @default(now())
+}
+
+// --- フェーズ2: メール連携（スキーマのみ先行定義。実装は次フェーズ） ---
+
+model MailAccount {
+  id     String @id @default(cuid())
+  user   User   @relation(fields: [userId], references: [id])
+  userId String @unique
+
+  imapHost    String
+  imapPort    Int
+  imapUser    String
+  imapPassEnc String
+  imapUseTls  Boolean @default(true)
+
+  smtpHost    String?
+  smtpPort    Int?
+  smtpUser    String?
+  smtpPassEnc String?
+  smtpUseTls  Boolean @default(true)
+
+  lastSyncedAt DateTime?
+}
+
+model EmailThread {
+  id          String   @id @default(cuid())
+  messageId   String   @unique
+  subject     String
+  fromAddress String
+  toAddresses String
+  snippet     String?
+  receivedAt  DateTime
+
+  contact   Contact? @relation(fields: [contactId], references: [id])
+  contactId String?
+
+  createdAt DateTime @default(now())
+
+  @@index([fromAddress])
+}

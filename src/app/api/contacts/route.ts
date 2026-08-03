@@ -1,0 +1,125 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { contactInputSchema, contactSearchQuerySchema } from "@/lib/validation/contact";
+import { Prisma } from "@prisma/client";
+
+// GET /api/contacts?q=...&tag=...&page=1&pageSize=20
+// 会社名・氏名・メールアドレスをまとめて部分一致検索する。
+export async function GET(req: NextRequest) {
+  const { searchParams } = new URL(req.url);
+  const parsed = contactSearchQuerySchema.safeParse({
+    q: searchParams.get("q") ?? undefined,
+    tag: searchParams.get("tag") ?? undefined,
+    page: searchParams.get("page") ?? undefined,
+    pageSize: searchParams.get("pageSize") ?? undefined,
+  });
+
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+  }
+
+  const { q, tag, page, pageSize } = parsed.data;
+
+  const where: Prisma.ContactWhereInput = {
+    AND: [
+      q
+        ? {
+            OR: [
+              { lastName: { contains: q, mode: "insensitive" } },
+              { firstName: { contains: q, mode: "insensitive" } },
+              { fullNameRaw: { contains: q, mode: "insensitive" } },
+              { email: { contains: q, mode: "insensitive" } },
+              { company: { name: { contains: q, mode: "insensitive" } } },
+            ],
+          }
+        : {},
+      tag
+        ? {
+            tags: {
+              some: { tag: { name: tag } },
+            },
+          }
+        : {},
+    ],
+  };
+
+  const [items, total] = await Promise.all([
+    prisma.contact.findMany({
+      where,
+      include: {
+        company: true,
+        tags: { include: { tag: true } },
+      },
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * pageSize,
+      take: pageSize,
+    }),
+    prisma.contact.count({ where }),
+  ]);
+
+  return NextResponse.json({
+    items,
+    total,
+    page,
+    pageSize,
+    totalPages: Math.max(1, Math.ceil(total / pageSize)),
+  });
+}
+
+// POST /api/contacts
+// 手動入力・OCR結果いずれも同じ形式のJSONで受け取る。
+export async function POST(req: NextRequest) {
+  const body = await req.json();
+  const parsed = contactInputSchema.safeParse(body);
+
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
+  }
+
+  const data = parsed.data;
+
+  let companyId: string | undefined;
+  if (data.companyName) {
+    const company = await prisma.company.upsert({
+      where: { name: data.companyName },
+      update: {},
+      create: { name: data.companyName },
+    });
+    companyId = company.id;
+  }
+
+  const contact = await prisma.contact.create({
+    data: {
+      lastName: data.lastName || null,
+      firstName: data.firstName || null,
+      department: data.department || null,
+      title: data.title || null,
+      phone: data.phone || null,
+      mobilePhone: data.mobilePhone || null,
+      email: data.email || null,
+      address: data.address || null,
+      memo: data.memo || null,
+      companyId,
+      nextActionDate: data.nextActionDate ? new Date(data.nextActionDate) : null,
+      nextActionNote: data.nextActionNote || null,
+      tags: data.tags?.length
+        ? {
+            create: data.tags.map((tagName) => ({
+              tag: {
+                connectOrCreate: {
+                  where: { name: tagName },
+                  create: { name: tagName },
+                },
+              },
+            })),
+          }
+        : undefined,
+    },
+    include: {
+      company: true,
+      tags: { include: { tag: true } },
+    },
+  });
+
+  return NextResponse.json(contact, { status: 201 });
+}

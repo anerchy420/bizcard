@@ -1,0 +1,15 @@
+import { PrismaClient } from "@prisma/client";
+
+// Next.js の dev モードでのホットリロード時に PrismaClient が
+// 何度も再生成されて接続数が枯渇するのを防ぐためのシングルトンパターン。
+const globalForPrisma = globalThis as unknown as {
+  prisma: PrismaClient | undefined;
+};
+
+export const prisma =
+  globalForPrisma.prisma ??
+  new PrismaClient({
+    log: process.env.NODE_ENV === "development" ? ["query", "error", "warn"] : ["error"],
+  });
+
+if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = prisma;
