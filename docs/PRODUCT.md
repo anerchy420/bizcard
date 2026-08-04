@@ -1,9 +1,7 @@
 # 名刺・連絡先管理ツール — 製品紹介（たたき台）
 
 > これは販売ページ（BOOTH等）用の製品説明文のたたき台です。価格・販売条件・
-> 動作保証範囲は販売者側で確定させてください。スクリーンショットはテストデータで
-> 撮影したものです。実際の公開前に、きれいなサンプルデータで撮り直すことを
-> おすすめします。
+> 動作保証範囲は販売者側で確定させてください。
 
 ## こんな方におすすめ
 
@@ -67,7 +65,7 @@ Slackを使っているチームなら、Webhook設定だけでフォロー漏�
 ### 連絡先一覧
 ![連絡先一覧](screenshots/contacts_list.png)
 
-### 連絡先詳細（メール履歴・会議情報つき）
+### 連絡先詳細（連絡履歴・次回アクションつき）
 ![連絡先詳細](screenshots/contact_detail.png)
 
 ### 名刺の新規登録（OCR対応）
@@ -75,6 +73,9 @@ Slackを使っているチームなら、Webhook設定だけでフォロー漏�
 
 ### 取引先（会社）一覧
 ![取引先一覧](screenshots/companies_list.png)
+
+### 会社詳細（担当者をまとめて表示）
+![会社詳細](screenshots/company_detail.png)
 
 ### メール連携設定
 ![メール連携設定](screenshots/settings_mail.png)
@@ -89,7 +90,7 @@ Slackを使っているチームなら、Webhook設定だけでフォロー漏�
 ## 同梱物
 
 - ソースコード一式
-- セットアップ手順書（[README.md](../README.md)）
+- セットアップ手順書（[docs/SETUP_GUIDE.md](SETUP_GUIDE.md)、購入〜本番稼働まで）
 - HTTPS化手順書（[docs/HTTPS_SETUP.md](HTTPS_SETUP.md)）
 - 使用許諾契約書たたき台（[EULA.md](../EULA.md)）
 - 本製品紹介資料
