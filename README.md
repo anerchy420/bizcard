@@ -14,8 +14,10 @@
 - [x] 名刺OCR（Tesseract.js・セルフホスト）— 画像アップロード → 日本語/英語で
       自動読み取り → フォームに候補入力（必ず人間の確認・修正を挟む）
 - [x] CSVエクスポート/インポート（メールアドレス一致で更新、なければ新規作成）
-- [ ] メール連携（IMAP/SMTP自動紐付け）— スキーマ（`MailAccount` / `EmailThread`）のみ定義済み、未実装
+- [x] メール連携（汎用IMAP・クラウド非依存）— 「メール連携」設定画面から接続情報を登録し、
+      手動同期で名刺の登録メールアドレスと一致するメールを自動的に連絡先へ紐付け
 - [ ] Slack Webhook通知 — 未着手
+- [ ] メール自動同期のスケジューリング（現状は手動同期ボタンのみ。cron等での定期実行は未実装）
 - [ ] チーム共有・会社単位グルーピングの強化 — 未着手（`Role` は定義済み）
 
 ## セットアップ手順（Docker Compose・本番想定）
@@ -66,7 +68,8 @@ npm run dev
 ```
 
 動作確認済み: `npx tsc --noEmit`（エラー0件）、`npm run build`、実DB（PostgreSQL 16）に対する
-migrate・登録・検索・OCR・CSVエクスポート/インポートの一連の動作。
+migrate・登録・検索・OCR・CSVエクスポート/インポート・実IMAPサーバー（Dovecot）に対する
+メール同期・連絡先への自動紐付けの一連の動作。
 
 ## ディレクトリ構成（実装済み範囲）
 
@@ -76,6 +79,7 @@ src/
 ├── app/
 │   ├── setup/page.tsx          # 初回管理者アカウント作成（ユーザー0件のときのみ）
 │   ├── login/page.tsx          # ログイン
+│   ├── settings/mail/page.tsx  # IMAP/SMTP接続設定・手動同期
 │   ├── contacts/
 │   │   ├── page.tsx            # 一覧（検索・カード/テーブル切替・ページング・CSV）
 │   │   ├── new/page.tsx        # 新規登録（画像アップロード+OCR対応）
@@ -85,6 +89,9 @@ src/
 │   └── api/
 │       ├── auth/[...nextauth]/route.ts
 │       ├── setup/route.ts
+│       ├── mail/
+│       │   ├── account/route.ts           # IMAP/SMTP接続情報の登録・取得
+│       │   └── sync/route.ts              # メール手動同期
 │       └── contacts/
 │           ├── route.ts                   # GET(検索/一覧) / POST(新規作成)
 │           ├── ocr/route.ts               # 名刺画像アップロード+OCR
@@ -95,12 +102,15 @@ src/
 │               └── interactions/route.ts  # 連絡履歴の追加
 ├── components/
 │   ├── auth/                   # LoginForm, SetupForm, HeaderNav
+│   ├── mail/                   # MailAccountForm
 │   └── contacts/                # ContactForm, ContactList, CsvImportExport 等
 ├── lib/
 │   ├── auth.ts                 # NextAuth設定（Credentials Provider）
+│   ├── crypto.ts                # IMAP/SMTPパスワードの暗号化(AES-256-GCM)
 │   ├── prisma.ts
 │   ├── ocr/                    # tesseract.ts(OCR実行), extract.ts(項目抽出ヒューリスティック)
-│   └── validation/contact.ts   # zodスキーマ（OCR結果もこの形式で受け渡す）
+│   ├── mail/sync.ts            # IMAP同期・連絡先への自動紐付け(imapflow)
+│   └── validation/             # zodスキーマ（OCR結果・メール設定もこの形式で受け渡す）
 └── types/
 ```
 
@@ -114,21 +124,42 @@ src/
 - 精度をさらに上げたい場合は、`src/lib/ocr/tesseract.ts` を差し替えることで
   PaddleOCR等の別エンジン（別コンテナのAPI経由）に置き換え可能な構成にしています。
 
+## メール連携について
+
+- Gmail等の特定クラウドAPIには依存せず、汎用IMAP（受信）で接続します。社内メールサーバー、
+  さくらのメールボックス等、IMAP対応であれば購入者が任意のサーバーを設定できます。
+- ログイン後「メール連携」画面（`/settings/mail`）からIMAP（必須）とSMTP（任意・将来の
+  返信機能用に予約）の接続情報を登録します。パスワードは`MAIL_CREDENTIAL_ENC_KEY`を鍵に
+  AES-256-GCMで暗号化してDBに保存し、平文では保持しません。
+- 「今すぐ同期する」ボタンを押すと、INBOX・Sent等の主要フォルダから直近のメール
+  （初回は180日分、以降は前回同期時刻を起点）を取得し、送信元/宛先/CCのメールアドレスが
+  連絡先の登録メールアドレスと一致すれば`EmailThread`として自動的に紐付けます。
+  紐付けられたメールは連絡先詳細ページの「メール履歴」に一覧表示されます。
+- 定期的な自動同期（cron等によるバッチ実行）は未実装です。運用時は`docker compose exec app`
+  等からログイン中ユーザーの`/api/mail/sync`相当の処理を定期実行する仕組みを別途用意するか、
+  手動同期での運用を想定しています。
+- 自己署名証明書を使った社内IMAPサーバーに接続する場合は、`.env`の
+  `MAIL_TLS_REJECT_UNAUTHORIZED=false` で証明書検証を無効化できます（信頼できるネットワーク内
+  でのみ使用してください）。
+
 ## 既知の課題
 
 - **npm audit**: Next.js 14系の最新（14.2.35）でもNext.js自体の複数のCVEが
   `npm audit` で報告されます。修正には Next.js 16 系へのメジャーアップグレード
   （App Routerの破壊的変更を伴う）が必要なため、本パッケージでは未対応です。
   本番投入前に影響を確認の上、必要に応じてアップグレードを検討してください。
+  また `next-auth` が（本アプリでは使用していない）メール認証プロバイダ用に
+  `nodemailer` を依存に含んでおり、そちらのCVEも合わせて報告されます。
+  本アプリはCredentialsProvider（メール/パスワード）のみを使用しており
+  `nodemailer` のコードパスは呼び出されません。
 - チーム共有（複数ユーザーでの連絡先共有・権限管理）は `Role`（ADMIN/MEMBER）を
   定義済みですが、UI・API側の権限制御は未実装です。現状は全ログインユーザーが
   全連絡先を閲覧・編集できます。
 
 ## 次にやること（推奨の順番）
 
-1. **メール連携（IMAP/SMTP）**: `MailAccount`/`EmailThread` は定義済み。
-   管理画面からの接続情報登録UI、定期ポーリングによるメール取得・名刺との
-   自動紐付けバッチを実装する。
+1. **メール自動同期のスケジューリング**: 現状は手動同期ボタンのみ。バックグラウンド
+   ジョブ（cron専用コンテナ等）から`syncMailAccountForUser`を定期実行できるようにする。
 2. **Slack Webhook通知**（任意機能）: フォロー漏れのリマインダーをアプリ内通知に加え、
    設定されていればSlack Webhookにも送る。
 3. **チーム共有の権限制御**: `Role` に応じたAPIアクセス制御、担当者ごとの

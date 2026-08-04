@@ -13,6 +13,9 @@ export function HeaderNav() {
       <a href="/contacts/new" className="hover:text-brand-600">
         新規登録
       </a>
+      <a href="/settings/mail" className="hover:text-brand-600">
+        メール連携
+      </a>
       {session?.user && (
         <div className="flex items-center gap-3 border-l pl-4">
           <span className="text-slate-500">{session.user.email}</span>

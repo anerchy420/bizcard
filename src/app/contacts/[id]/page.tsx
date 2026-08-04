@@ -18,6 +18,7 @@ export default async function ContactDetailPage({ params }: { params: { id: stri
       company: true,
       tags: { include: { tag: true } },
       interactionLogs: { orderBy: { occurredAt: "desc" } },
+      emailThreads: { orderBy: { receivedAt: "desc" } },
     },
   });
 
@@ -100,6 +101,22 @@ export default async function ContactDetailPage({ params }: { params: { id: stri
         <div className="text-sm">
           <p className="text-slate-400 mb-1">メモ</p>
           <p className="whitespace-pre-wrap">{contact.memo}</p>
+        </div>
+      )}
+
+      {contact.emailThreads.length > 0 && (
+        <div className="space-y-2">
+          <h2 className="font-semibold text-sm text-slate-700">メール履歴</h2>
+          {contact.emailThreads.map((thread) => (
+            <div key={thread.id} className="border rounded-md p-3 bg-white text-sm">
+              <div className="flex justify-between text-slate-400 text-xs mb-1">
+                <span>{thread.fromAddress}</span>
+                <span>{thread.receivedAt.toLocaleString("ja-JP")}</span>
+              </div>
+              <p className="font-medium">{thread.subject}</p>
+              {thread.snippet && <p className="text-slate-500 mt-1 whitespace-pre-wrap">{thread.snippet}</p>}
+            </div>
+          ))}
         </div>
       )}
 
