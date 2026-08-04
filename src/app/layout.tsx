@@ -15,8 +15,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Providers>
           <div className="min-h-screen flex flex-col">
             <header className="border-b bg-white">
-              <div className="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between">
-                <a href="/contacts" className="font-bold text-brand-700 text-lg">
+              <div className="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <a href="/contacts" className="font-bold text-brand-700 text-lg whitespace-nowrap">
                   名刺管理
                 </a>
                 <HeaderNav />
