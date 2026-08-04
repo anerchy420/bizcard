@@ -8,7 +8,9 @@ const nextConfig = {
   // tesseract.js はNode.jsのワーカースレッドをファイルパスから起動するため、
   // webpackにバンドルさせず素のrequireで解決させる必要がある。
   experimental: {
-    serverComponentsExternalPackages: ["tesseract.js"],
+    serverComponentsExternalPackages: ["tesseract.js", "imapflow", "mailparser"],
+    // メール定期同期スケジューラ（src/instrumentation.ts）をサーバー起動時に一度だけ実行する
+    instrumentationHook: true,
   },
 };
 
