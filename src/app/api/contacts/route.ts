@@ -12,6 +12,7 @@ export async function GET(req: NextRequest) {
   const parsed = contactSearchQuerySchema.safeParse({
     q: searchParams.get("q") ?? undefined,
     tag: searchParams.get("tag") ?? undefined,
+    overdue: searchParams.get("overdue") ?? undefined,
     page: searchParams.get("page") ?? undefined,
     pageSize: searchParams.get("pageSize") ?? undefined,
   });
@@ -20,7 +21,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { q, tag, page, pageSize } = parsed.data;
+  const { q, tag, overdue, page, pageSize } = parsed.data;
 
   const where: Prisma.ContactWhereInput = {
     AND: [
@@ -42,6 +43,7 @@ export async function GET(req: NextRequest) {
             },
           }
         : {},
+      overdue ? { nextActionDate: { lt: new Date() } } : {},
     ],
   };
 

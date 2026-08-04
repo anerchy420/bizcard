@@ -11,6 +11,7 @@ export function ContactList() {
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [view, setView] = useState<ViewMode>("card");
+  const [overdueOnly, setOverdueOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [data, setData] = useState<ContactListResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -31,6 +32,7 @@ export function ContactList() {
     try {
       const params = new URLSearchParams();
       if (debouncedQuery) params.set("q", debouncedQuery);
+      if (overdueOnly) params.set("overdue", "true");
       params.set("page", String(page));
       params.set("pageSize", "20");
 
@@ -43,7 +45,7 @@ export function ContactList() {
     } finally {
       setLoading(false);
     }
-  }, [debouncedQuery, page]);
+  }, [debouncedQuery, overdueOnly, page]);
 
   useEffect(() => {
     fetchContacts();
@@ -60,6 +62,17 @@ export function ContactList() {
           className="w-full sm:w-80 rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300"
         />
         <div className="flex items-center gap-2 text-sm">
+          <button
+            onClick={() => {
+              setOverdueOnly((v) => !v);
+              setPage(1);
+            }}
+            className={`px-3 py-1.5 rounded-md border ${
+              overdueOnly ? "bg-amber-500 text-white border-amber-500" : "bg-white text-slate-600"
+            }`}
+          >
+            フォロー漏れのみ
+          </button>
           <button
             onClick={() => setView("card")}
             className={`px-3 py-1.5 rounded-md border ${
