@@ -4,6 +4,10 @@
 外部クラウドAPI（OCR・メール等）には依存せず、購入者のサーバー上で
 `docker compose up` するだけで動作することを目指しています。
 
+- 製品紹介・スクリーンショット: [docs/PRODUCT.md](docs/PRODUCT.md)
+- 使用許諾契約書たたき台: [EULA.md](EULA.md)
+- HTTPS化手順書: [docs/HTTPS_SETUP.md](docs/HTTPS_SETUP.md)
+
 ## 現在の実装状況
 
 - [x] 連絡先の登録・一覧・検索・詳細・編集・削除
@@ -82,12 +86,24 @@ npm run dev
 # http://localhost:3000 → 未セットアップなら /setup、未ログインなら /login にリダイレクト
 ```
 
-動作確認済み: `npx tsc --noEmit`（エラー0件）、`npm run build`、standaloneビルドでの
+単体テスト（DBやIMAPサーバーが無くても実行可能。会議/署名抽出のヒューリスティック、
+暗号化のラウンドトリップ、バリデーションスキーマをカバー）:
+
+```bash
+npm test
+```
+
+動作確認済み: `npx tsc --noEmit`（エラー0件）、`npm test`（全31件パス）、
+`DATABASE_URL`未設定の状態での`npm run build`（下記「Docker実起動検証で見つかった
+不具合」参照）、Dockerビルドと同等の手順をクリーンなコンテナで再現した検証ビルド、
+standaloneビルドでの
 instrumentation hook起動確認、実DB（PostgreSQL 16）に対するmigrate・登録・検索・OCR・
 CSVエクスポート/インポート、実IMAPサーバー（Dovecot）に対するメール同期・連絡先への
 自動紐付け・会議URL/日時抽出・署名からの空欄項目自動反映・未登録送信者の新規連絡先自動作成
 （ノイズメールの除外含む）、Slack Webhook通知、連絡先の重複登録防止、会社グルーピング画面、
-ADMIN/MEMBER権限制御（最後の管理者の降格・削除防止を含む）、ダッシュボードの一連の動作。
+ADMIN/MEMBER権限制御（最後の管理者の降格・削除防止を含む）、ダッシュボード、
+実ブラウザ（Playwright）でのUI目視確認（モバイル表示のヘッダー崩れを発見・修正済み）
+の一連の動作。
 
 ## ディレクトリ構成（実装済み範囲）
 
@@ -212,6 +228,44 @@ src/
 - `.env`に`SLACK_WEBHOOK_URL`を設定すると、フォロー漏れが存在する場合に1日1回Slackへ
   サマリーを通知します（`src/lib/notify/followups.ts`）。未設定時はアプリ内表示のみで、
   Slack連携なしでも通常運用に支障はありません。
+
+## Docker実起動検証で見つかった不具合（修正済み）
+
+自社サーバー配布を前提とする本製品にとって「クリーンな環境でのDockerビルドが
+成功するか」は最重要項目のため、`npm run build` をローカルの動作確認済みDB接続を
+使わずに、まっさらな状態から再現して検証しました。結果、以下の不具合が見つかり
+修正しています。
+
+- **問題**: `/setup`・`/dashboard`・`/contacts`・`/companies`・連絡先詳細等、
+  Prismaでデータを取得するページの一部が、Next.jsの自動判定により静的ページとして
+  ビルド時にプリレンダリングされていました。ローカル開発時は`DATABASE_URL`を
+  シェルで指定していたため`npm run build`自体は通ってしまい見過ごされていましたが、
+  この状態で本番ビルド（`next start`）すると、これらのページは**ビルド時点の
+  スナップショットが固定表示され続け、以後の登録・更新が画面に反映されない**という
+  重大な不具合になり得るものでした。また`DATABASE_URL`を持たない環境（＝Dockerの
+  ビルドステージ）では`npm run build`自体が失敗していました。
+- **修正**: 対象ページ・APIルートに`export const dynamic = "force-dynamic"`を明示し、
+  常にリクエスト時にレンダリングされるようにしました。これによりDBの状態が確実に
+  画面へ反映されるようになり、`DATABASE_URL`未設定でも`npm run build`が成功するように
+  なりました。
+- **検証方法**: このサンドボックス環境ではDocker Hub（`docker.io`）への接続が
+  ネットワークポリシーでブロックされていたため、到達可能な別のベースイメージ
+  （`mcr.microsoft.com/devcontainers/base:ubuntu`）上にNode.js 20を導入し、
+  実際の`Dockerfile`と同じ手順（`npm ci` → `npx prisma generate` → `npm run build`
+  → `npm run ocr:setup`）をマルチステージで再現するクリーンビルドで確認しました。
+
+さらに、ビルドしたイメージを実際に起動し（`--network host`でホスト上のPostgreSQLへ
+接続）、ログイン・ダッシュボード・連絡先一覧が生きたDBの内容を返すことを確認する過程で、
+**もう1件**不具合が見つかりました。
+
+- **問題**: `tesseract.js-core`が`.wasm`本体をrequireではなく実行時に動的ロードする
+  ため、Next.jsのstandalone出力の依存トレース（`@vercel/nft`）がこれを検出できず、
+  `.js`ローダーだけがコピーされ`.wasm`本体（数MB〜数十MB）が欠落していました。
+  ビルド自体は成功するため気づきにくく、実際にDockerコンテナ内で名刺画像をアップロード
+  してはじめて`ENOENT`エラーでOCRが失敗することが判明しました。
+- **修正**: `Dockerfile`のrunnerステージで`node_modules/tesseract.js-core`と
+  `node_modules/tesseract.js`をbuilderステージから完全な形で明示的にコピーするよう
+  追加しました。修正後、同じコンテナで実際に名刺画像OCRが成功することを確認済みです。
 
 ## 既知の課題
 
