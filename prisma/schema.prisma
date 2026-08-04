@@ -149,3 +149,10 @@ model EmailThread {
 
   @@index([fromAddress])
 }
+
+// アプリ全体で1行だけ持つ状態（id は常に "singleton" 固定）。
+// プロセス再起動をまたいでも通知の重複を防ぐために使う。
+model NotificationState {
+  id                      String    @id @default("singleton")
+  slackFollowUpNotifiedAt DateTime?
+}
