@@ -41,7 +41,13 @@ export default async function ContactDetailPage({ params }: { params: { id: stri
           <div>
             <h1 className="text-xl font-bold">{name}</h1>
             <p className="text-slate-500 text-sm">
-              {contact.company?.name ?? "(会社名未登録)"}
+              {contact.company ? (
+                <Link href={`/companies/${contact.company.id}`} className="hover:text-brand-600 underline">
+                  {contact.company.name}
+                </Link>
+              ) : (
+                "(会社名未登録)"
+              )}
               {contact.department ? ` / ${contact.department}` : ""}
               {contact.title ? ` / ${contact.title}` : ""}
             </p>

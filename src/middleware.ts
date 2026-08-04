@@ -19,5 +19,13 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/contacts/:path*", "/api/contacts/:path*", "/settings/:path*", "/api/mail/:path*"],
+  matcher: [
+    "/dashboard/:path*",
+    "/contacts/:path*",
+    "/api/contacts/:path*",
+    "/settings/:path*",
+    "/api/mail/:path*",
+    "/api/users/:path*",
+    "/companies/:path*",
+  ],
 };
