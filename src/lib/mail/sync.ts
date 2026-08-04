@@ -2,6 +2,8 @@ import { ImapFlow } from "imapflow";
 import { simpleParser } from "mailparser";
 import { prisma } from "@/lib/prisma";
 import { decryptSecret } from "@/lib/crypto";
+import { extractMeetingUrl, extractMeetingDateTime } from "@/lib/mail/extractMeeting";
+import { extractSignatureFields } from "@/lib/mail/extractSignature";
 
 const DEFAULT_LOOKBACK_DAYS = 180;
 const CANDIDATE_MAILBOXES = ["INBOX", "Sent", "Sent Messages", "Sent Items"];
@@ -77,29 +79,43 @@ export async function syncMailAccountForUser(userId: string): Promise<SyncResult
           const envelope = msg.envelope;
           const messageId = envelope?.messageId || `generated:${mailbox}:${msg.uid}`;
 
-          const participants = [
-            ...(envelope?.from ?? []),
-            ...(envelope?.to ?? []),
-            ...(envelope?.cc ?? []),
-          ];
-          const matchedContactId = participants
+          // 送信元(from)一致か宛先(to/cc)一致かを区別する。
+          // 署名欄の情報は「送信者本人のもの」なので、from一致の場合のみ連絡先へ反映する。
+          const fromAddr = envelope?.from?.[0]?.address?.toLowerCase();
+          const toCcAddrs = [...(envelope?.to ?? []), ...(envelope?.cc ?? [])]
             .map((p) => p.address?.toLowerCase())
-            .filter((addr): addr is string => Boolean(addr))
-            .map((addr) => emailToContactId.get(addr))
-            .find((id) => Boolean(id));
+            .filter((addr): addr is string => Boolean(addr));
+
+          let matchedContactId: string | undefined;
+          let matchedViaFrom = false;
+          if (fromAddr && emailToContactId.has(fromAddr)) {
+            matchedContactId = emailToContactId.get(fromAddr);
+            matchedViaFrom = true;
+          } else {
+            matchedContactId = toCcAddrs.map((addr) => emailToContactId.get(addr)).find(Boolean);
+          }
 
           if (!matchedContactId) continue;
           result.matched++;
 
+          let bodyText = "";
           let snippet: string | null = null;
           if (msg.source) {
             try {
               const parsed = await simpleParser(msg.source);
-              const text = parsed.text || "";
-              snippet = text.slice(0, 200);
+              bodyText = parsed.text || "";
+              snippet = bodyText.slice(0, 200);
             } catch {
               snippet = null;
             }
+          }
+
+          const receivedAt = envelope?.date ?? new Date();
+          const meetingUrl = bodyText ? extractMeetingUrl(bodyText) : null;
+          const meetingAt = bodyText ? extractMeetingDateTime(bodyText, receivedAt) : null;
+
+          if (matchedViaFrom && bodyText) {
+            await applySignatureToContact(matchedContactId, bodyText);
           }
 
           const fromAddress = envelope?.from?.[0]?.address ?? "";
@@ -116,8 +132,10 @@ export async function syncMailAccountForUser(userId: string): Promise<SyncResult
               fromAddress,
               toAddresses,
               snippet,
-              receivedAt: envelope?.date ?? new Date(),
+              receivedAt,
               contactId: matchedContactId,
+              meetingUrl,
+              meetingAt,
             },
             create: {
               messageId,
@@ -125,8 +143,10 @@ export async function syncMailAccountForUser(userId: string): Promise<SyncResult
               fromAddress,
               toAddresses,
               snippet,
-              receivedAt: envelope?.date ?? new Date(),
+              receivedAt,
               contactId: matchedContactId,
+              meetingUrl,
+              meetingAt,
             },
           });
 
@@ -150,4 +170,41 @@ export async function syncMailAccountForUser(userId: string): Promise<SyncResult
   });
 
   return result;
+}
+
+// メール署名欄の抽出結果を、連絡先の「空欄の項目」にのみ反映する（既存値は上書きしない）。
+async function applySignatureToContact(contactId: string, bodyText: string): Promise<void> {
+  const fields = extractSignatureFields(bodyText);
+  if (!fields.companyName && !fields.department && !fields.title && !fields.phone && !fields.mobilePhone) {
+    return;
+  }
+
+  const contact = await prisma.contact.findUnique({ where: { id: contactId } });
+  if (!contact) return;
+
+  const data: {
+    department?: string;
+    title?: string;
+    phone?: string;
+    mobilePhone?: string;
+    companyId?: string;
+  } = {};
+
+  if (!contact.department && fields.department) data.department = fields.department;
+  if (!contact.title && fields.title) data.title = fields.title;
+  if (!contact.phone && fields.phone) data.phone = fields.phone;
+  if (!contact.mobilePhone && fields.mobilePhone) data.mobilePhone = fields.mobilePhone;
+
+  if (!contact.companyId && fields.companyName) {
+    const company = await prisma.company.upsert({
+      where: { name: fields.companyName },
+      update: {},
+      create: { name: fields.companyName },
+    });
+    data.companyId = company.id;
+  }
+
+  if (Object.keys(data).length > 0) {
+    await prisma.contact.update({ where: { id: contactId }, data });
+  }
 }

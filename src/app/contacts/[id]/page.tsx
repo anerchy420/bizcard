@@ -115,6 +115,24 @@ export default async function ContactDetailPage({ params }: { params: { id: stri
               </div>
               <p className="font-medium">{thread.subject}</p>
               {thread.snippet && <p className="text-slate-500 mt-1 whitespace-pre-wrap">{thread.snippet}</p>}
+              {(thread.meetingUrl || thread.meetingAt) && (
+                <div className="mt-2 pt-2 border-t border-dashed text-xs space-y-1">
+                  <p className="text-slate-400">本文から検出した会議情報（誤検出の可能性あり）</p>
+                  {thread.meetingAt && (
+                    <p className="text-slate-600">日時: {thread.meetingAt.toLocaleString("ja-JP")}</p>
+                  )}
+                  {thread.meetingUrl && (
+                    <a
+                      href={thread.meetingUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-brand-600 hover:underline break-all"
+                    >
+                      {thread.meetingUrl}
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
           ))}
         </div>

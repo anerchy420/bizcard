@@ -138,6 +138,10 @@ model EmailThread {
   snippet     String?
   receivedAt  DateTime
 
+  // 本文から抽出した会議URL・日時の候補（Zoom/Google Meet/Teams等のリンクや日時表記を検出）
+  meetingUrl String?
+  meetingAt  DateTime?
+
   contact   Contact? @relation(fields: [contactId], references: [id])
   contactId String?
 
