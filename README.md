@@ -15,9 +15,14 @@
       自動読み取り → フォームに候補入力（必ず人間の確認・修正を挟む）
 - [x] CSVエクスポート/インポート（メールアドレス一致で更新、なければ新規作成）
 - [x] メール連携（汎用IMAP・クラウド非依存）— 「メール連携」設定画面から接続情報を登録し、
-      手動同期で名刺の登録メールアドレスと一致するメールを自動的に連絡先へ紐付け
-- [ ] Slack Webhook通知 — 未着手
-- [ ] メール自動同期のスケジューリング（現状は手動同期ボタンのみ。cron等での定期実行は未実装）
+      名刺の登録メールアドレスと一致するメールを自動的に連絡先へ紐付け
+- [x] メール自動同期（アプリ内蔵スケジューラ、既定15分間隔。cron等の追加インフラ不要）
+- [x] メール本文からの会議URL・日時候補の抽出表示（Zoom/Google Meet/Teams/Webex等）
+- [x] メール署名欄からの会社名・役職・電話番号の抽出 → 連絡先の空欄項目のみ自動反映
+- [x] Slack Webhook通知（任意機能）— フォロー漏れがある場合に1日1回通知。未設定でも
+      アプリ内の「フォロー漏れのみ」フィルタ・バナー表示だけで完結する
+- [ ] Googleカレンダー等の外部カレンダー連携 — 見送り（本製品の「外部クラウド非依存」
+      方針と衝突するため。会議URL/日時の抽出表示までに留めている）
 - [ ] チーム共有・会社単位グルーピングの強化 — 未着手（`Role` は定義済み）
 
 ## セットアップ手順（Docker Compose・本番想定）
@@ -67,9 +72,10 @@ npm run dev
 # http://localhost:3000 → 未セットアップなら /setup、未ログインなら /login にリダイレクト
 ```
 
-動作確認済み: `npx tsc --noEmit`（エラー0件）、`npm run build`、実DB（PostgreSQL 16）に対する
-migrate・登録・検索・OCR・CSVエクスポート/インポート・実IMAPサーバー（Dovecot）に対する
-メール同期・連絡先への自動紐付けの一連の動作。
+動作確認済み: `npx tsc --noEmit`（エラー0件）、`npm run build`、standaloneビルドでの
+instrumentation hook起動確認、実DB（PostgreSQL 16）に対するmigrate・登録・検索・OCR・
+CSVエクスポート/インポート、実IMAPサーバー（Dovecot）に対するメール同期・連絡先への
+自動紐付け・会議URL/日時抽出・署名からの空欄項目自動反映、Slack Webhook通知の一連の動作。
 
 ## ディレクトリ構成（実装済み範囲）
 
@@ -91,7 +97,7 @@ src/
 │       ├── setup/route.ts
 │       ├── mail/
 │       │   ├── account/route.ts           # IMAP/SMTP接続情報の登録・取得
-│       │   └── sync/route.ts              # メール手動同期
+│       │   └── sync/route.ts              # メール手動同期（自動同期は別途スケジューラが実行）
 │       └── contacts/
 │           ├── route.ts                   # GET(検索/一覧) / POST(新規作成)
 │           ├── ocr/route.ts               # 名刺画像アップロード+OCR
@@ -104,12 +110,20 @@ src/
 │   ├── auth/                   # LoginForm, SetupForm, HeaderNav
 │   ├── mail/                   # MailAccountForm
 │   └── contacts/                # ContactForm, ContactList, CsvImportExport 等
+├── instrumentation.ts           # サーバー起動時にメール自動同期スケジューラを起動
 ├── lib/
 │   ├── auth.ts                 # NextAuth設定（Credentials Provider）
 │   ├── crypto.ts                # IMAP/SMTPパスワードの暗号化(AES-256-GCM)
 │   ├── prisma.ts
 │   ├── ocr/                    # tesseract.ts(OCR実行), extract.ts(項目抽出ヒューリスティック)
-│   ├── mail/sync.ts            # IMAP同期・連絡先への自動紐付け(imapflow)
+│   ├── mail/
+│   │   ├── sync.ts             # IMAP同期・連絡先への自動紐付け(imapflow)
+│   │   ├── scheduler.ts        # アプリ内蔵の定期実行(setInterval)
+│   │   ├── extractMeeting.ts   # 本文からの会議URL/日時候補の抽出
+│   │   └── extractSignature.ts # 署名欄からの会社名/役職/電話番号候補の抽出
+│   ├── notify/
+│   │   ├── slack.ts            # Slack Webhook送信
+│   │   └── followups.ts        # フォロー漏れ検出・Slack通知（1日1回）
 │   └── validation/             # zodスキーマ（OCR結果・メール設定もこの形式で受け渡す）
 └── types/
 ```
@@ -131,16 +145,31 @@ src/
 - ログイン後「メール連携」画面（`/settings/mail`）からIMAP（必須）とSMTP（任意・将来の
   返信機能用に予約）の接続情報を登録します。パスワードは`MAIL_CREDENTIAL_ENC_KEY`を鍵に
   AES-256-GCMで暗号化してDBに保存し、平文では保持しません。
-- 「今すぐ同期する」ボタンを押すと、INBOX・Sent等の主要フォルダから直近のメール
-  （初回は180日分、以降は前回同期時刻を起点）を取得し、送信元/宛先/CCのメールアドレスが
-  連絡先の登録メールアドレスと一致すれば`EmailThread`として自動的に紐付けます。
-  紐付けられたメールは連絡先詳細ページの「メール履歴」に一覧表示されます。
-- 定期的な自動同期（cron等によるバッチ実行）は未実装です。運用時は`docker compose exec app`
-  等からログイン中ユーザーの`/api/mail/sync`相当の処理を定期実行する仕組みを別途用意するか、
-  手動同期での運用を想定しています。
+- 「今すぐ同期する」ボタン、または`MAIL_SYNC_INTERVAL_MINUTES`（既定15分）ごとの自動同期で、
+  INBOX・Sent等の主要フォルダから直近のメール（初回は180日分、以降は前回同期時刻を起点）を
+  取得し、送信元/宛先/CCのメールアドレスが連絡先の登録メールアドレスと一致すれば
+  `EmailThread`として自動的に紐付けます。紐付けられたメールは連絡先詳細ページの
+  「メール履歴」に一覧表示されます。
+- 自動同期はcron等の別プロセスを追加せず、常駐するNext.jsサーバープロセス内で
+  `setInterval`により実行します（`src/instrumentation.ts` → `src/lib/mail/scheduler.ts`）。
+  `MAIL_SYNC_INTERVAL_MINUTES=0`以下で無効化し、手動同期のみの運用にもできます。
+- メール本文からWeb会議URL（Zoom/Google Meet/Teams/Webex等）と日時表記の候補を検出し、
+  メール履歴に表示します（`src/lib/mail/extractMeeting.ts`）。ヒューリスティックによる
+  候補表示のみで、Googleカレンダー等外部サービスへの自動書き込みは行いません。
+- 送信元一致（＝相手が送ったメール）の場合のみ、メール署名欄から会社名・役職・電話番号の
+  候補を抽出し、連絡先の**空欄の項目にのみ**自動反映します（`src/lib/mail/extractSignature.ts`）。
+  既に入力済みの項目を上書きすることはありません。
 - 自己署名証明書を使った社内IMAPサーバーに接続する場合は、`.env`の
   `MAIL_TLS_REJECT_UNAUTHORIZED=false` で証明書検証を無効化できます（信頼できるネットワーク内
   でのみ使用してください）。
+
+## フォロー漏れ通知について
+
+- 連絡先一覧画面では、次回アクション予定日を過ぎている「フォロー漏れ」件数をバナー表示し、
+  「フォロー漏れのみ」ボタンで絞り込めます（外部連携なしで完結するアプリ内通知）。
+- `.env`に`SLACK_WEBHOOK_URL`を設定すると、フォロー漏れが存在する場合に1日1回Slackへ
+  サマリーを通知します（`src/lib/notify/followups.ts`）。未設定時はアプリ内表示のみで、
+  Slack連携なしでも通常運用に支障はありません。
 
 ## 既知の課題
 
@@ -155,13 +184,17 @@ src/
 - チーム共有（複数ユーザーでの連絡先共有・権限管理）は `Role`（ADMIN/MEMBER）を
   定義済みですが、UI・API側の権限制御は未実装です。現状は全ログインユーザーが
   全連絡先を閲覧・編集できます。
+- メール自動同期スケジューラはアプリのNode.jsプロセス内`setInterval`で動作するため、
+  プロセス再起動直後は次の同期まで最大`MAIL_SYNC_INTERVAL_MINUTES`分待つ形になります
+  （即時同期したい場合は「今すぐ同期する」ボタンを使用してください）。
+- 会議URL/日時・署名の抽出は正規表現ベースのヒューリスティックです。フォーマットが
+  大きく異なるメールでは検出できない、または誤検出する場合があります。
 
 ## 次にやること（推奨の順番）
 
-1. **メール自動同期のスケジューリング**: 現状は手動同期ボタンのみ。バックグラウンド
-   ジョブ（cron専用コンテナ等）から`syncMailAccountForUser`を定期実行できるようにする。
-2. **Slack Webhook通知**（任意機能）: フォロー漏れのリマインダーをアプリ内通知に加え、
-   設定されていればSlack Webhookにも送る。
-3. **チーム共有の権限制御**: `Role` に応じたAPIアクセス制御、担当者ごとの
+1. **チーム共有の権限制御**: `Role` に応じたAPIアクセス制御、担当者ごとの
    連絡先フィルタなど。
-4. **リバースプロキシ・HTTPS手順書**: nginx + Let's Encrypt の具体的な設定例を追加する。
+2. **リバースプロキシ・HTTPS手順書**: nginx + Let's Encrypt の具体的な設定例を追加する。
+3. **Googleカレンダー連携**（任意機能として検討）: 抽出した会議情報をカレンダーへ
+   書き込みたいという要望があれば、購入者自身のGoogle Cloud OAuthアプリ登録を前提に
+   オプション機能として追加する（本製品の外部クラウド非依存という既定方針とは別枠）。
