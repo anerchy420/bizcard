@@ -17,6 +17,9 @@ FROM node:20-alpine AS runner
 WORKDIR /app
 ENV NODE_ENV=production
 ENV OCR_LANG_PATH=/app/ocr-data
+# Prismaのクエリエンジン(linux-musl-openssl-3.0.x)が実行時に参照する
+# libssl.so.3 / libcrypto.so.3 を提供するため、opensslパッケージを導入する。
+RUN apk add --no-cache openssl
 
 COPY --from=builder /app/public ./public
 COPY --from=builder /app/.next/standalone ./

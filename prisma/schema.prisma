@@ -1,5 +1,9 @@
 generator client {
-  provider = "prisma-client-js"
+  provider      = "prisma-client-js"
+  // node:20-alpine ランタイムはOpenSSL 3.0系（Alpine 3.17以降の既定）のため、
+  // OpenSSL 1.1系を前提とする既定の "linux-musl" ターゲットだけでは
+  // 実行時に libssl.so.1.1 が見つからず起動に失敗する。両対応させておく。
+  binaryTargets = ["native", "linux-musl", "linux-musl-openssl-3.0.x"]
 }
 
 datasource db {

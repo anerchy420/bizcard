@@ -270,6 +270,21 @@ src/
   `node_modules/tesseract.js`をbuilderステージから完全な形で明示的にコピーするよう
   追加しました。修正後、同じコンテナで実際に名刺画像OCRが成功することを確認済みです。
 
+さらに**3件目**、購入者が実際にサーバーへデプロイした際に発覚した不具合を修正しています
+（このサンドボックスではDocker Hubがブロックされているため`node:20-alpine`実機での
+検証ができず、上記2件のようなクリーンビルド検証では再現できなかったものです）。
+
+- **問題**: `node:20-alpine`はAlpine Linux 3.17以降をベースにしており、既定のOpenSSLが
+  1.1系から3.0系に変わっています。しかしPrismaのクエリエンジンは既定では
+  OpenSSL 1.1系を前提とする`linux-musl`ターゲットのバイナリのみを生成するため、
+  実行時に`Error loading shared library libssl.so.1.1: No such file or directory`で
+  起動に失敗し、`/setup`や`/login`など全ページで`PrismaClientInitializationError`に
+  よるサーバーエラーになっていました。
+- **修正**: `prisma/schema.prisma`の`generator client`に
+  `binaryTargets = ["native", "linux-musl", "linux-musl-openssl-3.0.x"]`を追加して
+  OpenSSL 3.0系に対応したエンジンも生成されるようにし、`Dockerfile`のrunnerステージで
+  `apk add --no-cache openssl`を実行して実行時にlibssl.so.3を確実に用意するようにしました。
+
 ## 既知の課題
 
 - **npm audit**: Next.js 14系の最新（14.2.35）でもNext.js自体の複数のCVEが
