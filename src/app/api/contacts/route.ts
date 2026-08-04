@@ -87,6 +87,26 @@ export async function POST(req: NextRequest) {
 
   const data = parsed.data;
 
+  const { searchParams } = new URL(req.url);
+  const force = searchParams.get("force") === "true";
+
+  if (data.email && !force) {
+    const existing = await prisma.contact.findFirst({
+      where: { email: data.email },
+      include: { company: true },
+    });
+    if (existing) {
+      return NextResponse.json(
+        {
+          error: "duplicate_email",
+          message: "同じメールアドレスの連絡先が既に登録されています",
+          existingContact: existing,
+        },
+        { status: 409 }
+      );
+    }
+  }
+
   let companyId: string | undefined;
   if (data.companyName) {
     const company = await prisma.company.upsert({

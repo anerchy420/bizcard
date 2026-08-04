@@ -72,6 +72,7 @@ export function ContactForm({ initial }: { initial?: ContactDto }) {
   const [ocrRunning, setOcrRunning] = useState(false);
   const [ocrError, setOcrError] = useState<string | null>(null);
   const [ocrNotice, setOcrNotice] = useState<string | null>(null);
+  const [duplicateContact, setDuplicateContact] = useState<{ id: string; name: string } | null>(null);
 
   const isEdit = Boolean(initial);
 
@@ -128,8 +129,13 @@ export function ContactForm({ initial }: { initial?: ContactDto }) {
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    await submit(false);
+  }
+
+  async function submit(force: boolean) {
     setSubmitting(true);
     setError(null);
+    setDuplicateContact(null);
 
     const payload = {
       lastName: form.lastName,
@@ -152,11 +158,25 @@ export function ContactForm({ initial }: { initial?: ContactDto }) {
     };
 
     try {
-      const res = await fetch(isEdit ? `/api/contacts/${initial!.id}` : "/api/contacts", {
+      const url =
+        !isEdit && force ? "/api/contacts?force=true" : isEdit ? `/api/contacts/${initial!.id}` : "/api/contacts";
+      const res = await fetch(url, {
         method: isEdit ? "PATCH" : "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
+
+      if (res.status === 409) {
+        const err = await res.json().catch(() => null);
+        const existing = err?.existingContact;
+        if (existing) {
+          const name =
+            [existing.lastName, existing.firstName].filter(Boolean).join(" ") || existing.email || "既存の連絡先";
+          setDuplicateContact({ id: existing.id, name });
+        }
+        setError(err?.message ?? "同じメールアドレスの連絡先が既に登録されています");
+        return;
+      }
 
       if (!res.ok) {
         const err = await res.json().catch(() => null);
@@ -180,6 +200,21 @@ export function ContactForm({ initial }: { initial?: ContactDto }) {
   return (
     <form onSubmit={handleSubmit} className="space-y-6 max-w-2xl">
       {error && <p className="text-sm text-red-600">{error}</p>}
+      {duplicateContact && (
+        <div className="text-sm rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-700 flex flex-wrap items-center gap-3">
+          <a href={`/contacts/${duplicateContact.id}`} className="underline font-medium">
+            {duplicateContact.name} の連絡先を確認する
+          </a>
+          <button
+            type="button"
+            onClick={() => submit(true)}
+            disabled={submitting}
+            className="px-3 py-1 rounded-md border border-amber-300 bg-white hover:bg-amber-100 disabled:opacity-50"
+          >
+            重複を承知で別の連絡先として登録する
+          </button>
+        </div>
+      )}
 
       <div className="rounded-md border border-dashed p-4 bg-slate-50">
         <label className={label}>名刺画像をアップロード（OCRで自動入力）</label>
