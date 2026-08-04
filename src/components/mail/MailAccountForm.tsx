@@ -134,7 +134,7 @@ export function MailAccountForm() {
         throw new Error(typeof result?.error === "string" ? result.error : "同期に失敗しました");
       }
       setNotice(
-        `同期完了: ${result.fetched}件取得 / ${result.matched}件を連絡先に紐付け（新規${result.created}件・更新${result.updated}件）`
+        `同期完了: ${result.fetched}件取得 / ${result.matched}件を連絡先に紐付け（メール履歴: 新規${result.created}件・更新${result.updated}件、連絡先を新規自動登録${result.newContacts}件）`
       );
       setLastSyncedAt(new Date().toISOString());
     } catch (e) {
