@@ -24,6 +24,11 @@ COPY --from=builder /app/.next/static ./.next/static
 COPY --from=builder /app/prisma ./prisma
 COPY --from=builder /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder /app/ocr-data ./ocr-data
+# tesseract.js-core は .wasm を実行時に動的ロードするため、Next.jsのstandalone出力の
+# 依存トレースでは拾われない（.jsローダーのみコピーされ.wasm本体が欠落する）。
+# ビルドを壊さず気づきにくい不具合のため、明示的に上書きコピーする。
+COPY --from=builder /app/node_modules/tesseract.js-core ./node_modules/tesseract.js-core
+COPY --from=builder /app/node_modules/tesseract.js ./node_modules/tesseract.js
 
 EXPOSE 3000
 CMD ["node", "server.js"]

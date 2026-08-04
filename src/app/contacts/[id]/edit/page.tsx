@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { ContactForm } from "@/components/contacts/ContactForm";
 import type { ContactDto } from "@/types/contact";
 
+export const dynamic = "force-dynamic";
+
 export default async function EditContactPage({ params }: { params: { id: string } }) {
   const contact = await prisma.contact.findUnique({
     where: { id: params.id },

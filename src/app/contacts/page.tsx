@@ -2,6 +2,8 @@ import { ContactList } from "@/components/contacts/ContactList";
 import { CsvImportExport } from "@/components/contacts/CsvImportExport";
 import { getOverdueContacts } from "@/lib/notify/followups";
 
+export const dynamic = "force-dynamic";
+
 export default async function ContactsPage() {
   const overdue = await getOverdueContacts();
 

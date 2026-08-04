@@ -2,6 +2,9 @@ import { redirect } from "next/navigation";
 import { prisma } from "@/lib/prisma";
 import { SetupForm } from "@/components/auth/SetupForm";
 
+// ユーザー数は常に最新の状態で判定する必要があるため、静的プリレンダーさせない。
+export const dynamic = "force-dynamic";
+
 export default async function SetupPage() {
   const userCount = await prisma.user.count();
   if (userCount > 0) {

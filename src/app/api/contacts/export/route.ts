@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import Papa from "papaparse";
 import { prisma } from "@/lib/prisma";
 
+export const dynamic = "force-dynamic";
+
 const CSV_COLUMNS = [
   "lastName",
   "firstName",

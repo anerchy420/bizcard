@@ -2,6 +2,8 @@ import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 import { getOverdueContacts } from "@/lib/notify/followups";
 
+export const dynamic = "force-dynamic";
+
 function startOfMonth(): Date {
   const d = new Date();
   return new Date(d.getFullYear(), d.getMonth(), 1);

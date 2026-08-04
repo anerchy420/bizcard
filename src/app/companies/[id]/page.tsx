@@ -2,6 +2,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { prisma } from "@/lib/prisma";
 
+export const dynamic = "force-dynamic";
+
 export default async function CompanyDetailPage({ params }: { params: { id: string } }) {
   const company = await prisma.company.findUnique({
     where: { id: params.id },

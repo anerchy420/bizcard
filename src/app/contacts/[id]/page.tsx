@@ -4,6 +4,8 @@ import { prisma } from "@/lib/prisma";
 import { DeleteContactButton } from "@/components/contacts/DeleteContactButton";
 import { InteractionLogForm } from "@/components/contacts/InteractionLogForm";
 
+export const dynamic = "force-dynamic";
+
 const TYPE_LABEL: Record<string, string> = {
   EMAIL: "メール",
   PHONE: "電話",
