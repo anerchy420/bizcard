@@ -24,6 +24,9 @@ export function HeaderNav() {
       <a href="/companies" className="hover:text-brand-600 whitespace-nowrap">
         取引先
       </a>
+      <a href="/meetings" className="hover:text-brand-600 whitespace-nowrap">
+        会議情報
+      </a>
       <a href="/settings/mail" className="hover:text-brand-600 whitespace-nowrap">
         設定
       </a>

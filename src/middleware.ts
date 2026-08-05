@@ -27,5 +27,7 @@ export const config = {
     "/api/mail/:path*",
     "/api/users/:path*",
     "/companies/:path*",
+    "/meetings/:path*",
+    "/api/meetings/:path*",
   ],
 };
