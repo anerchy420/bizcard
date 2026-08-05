@@ -160,3 +160,11 @@ model NotificationState {
   id                      String    @id @default("singleton")
   slackFollowUpNotifiedAt DateTime?
 }
+
+// 組織全体の設定（id は常に "singleton" 固定）。
+// 自社名はOCRの会社名抽出候補から除外するために使う
+// （名刺に自社のロゴ・社名が印刷されている場合に誤って取引先名として拾わないようにする）。
+model OrgSettings {
+  id              String   @id @default("singleton")
+  ownCompanyNames String[] @default([])
+}

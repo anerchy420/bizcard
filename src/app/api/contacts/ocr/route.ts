@@ -6,7 +6,9 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { recognizeBusinessCard } from "@/lib/ocr/tesseract";
 import { extractFields } from "@/lib/ocr/extract";
+import { deskewImage } from "@/lib/ocr/deskew";
 import { CARD_UPLOAD_DIR } from "@/lib/uploads";
+import { getOwnCompanyNames } from "@/lib/orgSettings";
 
 export const runtime = "nodejs";
 
@@ -45,14 +47,29 @@ export async function POST(req: NextRequest) {
 
   const filename = `${randomUUID()}${ext}`;
   const filePath = path.join(CARD_UPLOAD_DIR, filename);
-  const buffer = Buffer.from(await file.arrayBuffer());
-  await fs.writeFile(filePath, buffer);
+  const rawBuffer = Buffer.from(await file.arrayBuffer());
+
+  // 斜めに撮影された名刺のOCR精度低下を防ぐため、EXIFの向き補正と傾き補正を
+  // 行ってから保存・OCRする。補正に失敗した場合は元画像のまま処理を続行する
+  // （プレビュー表示やOCR自体は補正なしでも可能なため、致命的エラーにはしない）。
+  let processedBuffer: Buffer = rawBuffer;
+  try {
+    const result = await deskewImage(rawBuffer);
+    processedBuffer = result.buffer;
+  } catch {
+    // 補正できない画像形式等の場合は元画像を使う
+  }
+
+  await fs.writeFile(filePath, processedBuffer);
 
   const imageUrl = `/api/uploads/${filename}`;
 
   try {
-    const rawText = await recognizeBusinessCard(filePath);
-    const extracted = extractFields(rawText);
+    const [rawText, excludeCompanyNames] = await Promise.all([
+      recognizeBusinessCard(processedBuffer),
+      getOwnCompanyNames(),
+    ]);
+    const extracted = extractFields(rawText, { excludeCompanyNames });
     return NextResponse.json({ imageUrl, rawText, extracted });
   } catch (e) {
     return NextResponse.json({

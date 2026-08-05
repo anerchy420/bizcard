@@ -23,9 +23,19 @@ const COMPANY_KEYWORDS = [
 ];
 const DEPARTMENT_KEYWORDS = ["部", "課", "室", "グループ", "本部", "事業部", "Division", "Department"];
 
+export type ExtractFieldsOptions = {
+  // 自社名など、会社名候補から除外したい文字列（部分一致）。
+  // 名刺に自社のロゴ・社名が印刷されている場合に、取引先の会社名として
+  // 誤抽出しないようにするために使う。
+  excludeCompanyNames?: string[];
+};
+
 // OCR生テキストから連絡先候補を抽出するヒューリスティック。
 // あくまで「候補」であり、フォーム上での人間による確認・修正を前提とする。
-export function extractFields(rawText: string): OcrExtractedFields {
+export function extractFields(rawText: string, options?: ExtractFieldsOptions): OcrExtractedFields {
+  const excludeCompanyNames = (options?.excludeCompanyNames ?? [])
+    .map((n) => n.trim())
+    .filter(Boolean);
   const lines = rawText
     .split("\n")
     .map((l) => l.trim())
@@ -58,7 +68,16 @@ export function extractFields(rawText: string): OcrExtractedFields {
 
   lines.forEach((line, i) => {
     if (consumed.has(i)) return;
-    if (COMPANY_KEYWORDS.some((k) => line.includes(k)) && !result.companyName) {
+    if (!COMPANY_KEYWORDS.some((k) => line.includes(k))) return;
+
+    const isOwnCompany = excludeCompanyNames.some((name) => line.includes(name));
+    if (isOwnCompany) {
+      // 自社名は取引先の会社名候補にも氏名候補にもしたくないため、消費だけして捨てる
+      consumed.add(i);
+      return;
+    }
+
+    if (!result.companyName) {
       result.companyName = line;
       consumed.add(i);
     }

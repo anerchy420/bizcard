@@ -1,4 +1,4 @@
-import { ContactForm } from "@/components/contacts/ContactForm";
+import { NewContactPageClient } from "@/components/contacts/NewContactPageClient";
 
 export default function NewContactPage() {
   return (
@@ -7,7 +7,7 @@ export default function NewContactPage() {
       <p className="text-sm text-slate-500 mb-6">
         名刺画像をアップロードするとOCRで自動入力されます。内容は必ず確認・修正してから登録してください。
       </p>
-      <ContactForm />
+      <NewContactPageClient />
     </div>
   );
 }
