@@ -1,6 +1,6 @@
 import sharp from "sharp";
 
-const COARSE_RANGE_DEG = 15;
+const COARSE_RANGE_DEG = 90;
 const COARSE_STEP_DEG = 1;
 const FINE_RANGE_DEG = 1;
 const FINE_STEP_DEG = 0.2;
