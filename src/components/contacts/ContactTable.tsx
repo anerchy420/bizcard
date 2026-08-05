@@ -48,7 +48,11 @@ export function ContactTable({ contacts }: { contacts: ContactDto[] }) {
                 </div>
               </td>
               <td className="px-4 py-2 text-amber-600">
-                {c.nextActionDate ? new Date(c.nextActionDate).toLocaleDateString("ja-JP") : "-"}
+                {c.nextActionDate
+                  ? new Date(c.nextActionDate).toLocaleDateString("ja-JP")
+                  : c.unansweredSince
+                  ? `${new Date(c.unansweredSince).toLocaleDateString("ja-JP")}に未返信`
+                  : "-"}
               </td>
             </tr>
           ))}

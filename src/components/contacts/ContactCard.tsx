@@ -47,6 +47,11 @@ export function ContactCard({ contact }: { contact: ContactDto }) {
           {contact.nextActionNote ? ` — ${contact.nextActionNote}` : ""}
         </p>
       )}
+      {contact.unansweredSince && (
+        <p className="mt-1 text-xs text-amber-600">
+          {new Date(contact.unansweredSince).toLocaleDateString("ja-JP")}のメールに未返信
+        </p>
+      )}
     </Link>
   );
 }

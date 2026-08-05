@@ -15,8 +15,8 @@ export default async function ContactsPage() {
       </div>
       {overdue.length > 0 && (
         <div className="mb-4 text-sm rounded-md border border-amber-200 bg-amber-50 p-3 text-amber-700">
-          次回アクション予定日を過ぎているフォロー漏れが {overdue.length} 件あります。
-          「フォロー漏れのみ」で絞り込んで確認できます。
+          次回アクション予定日を過ぎている、または相手からのメールに未返信のフォロー漏れが
+          {overdue.length} 件あります。「フォロー漏れのみ」で絞り込んで確認できます。
         </div>
       )}
       <ContactList />

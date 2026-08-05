@@ -3,6 +3,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { contactInputSchema, contactSearchQuerySchema } from "@/lib/validation/contact";
+import { getUnansweredContactIds } from "@/lib/notify/followups";
 import { Prisma } from "@prisma/client";
 
 // GET /api/contacts?q=...&tag=...&page=1&pageSize=20
@@ -22,6 +23,11 @@ export async function GET(req: NextRequest) {
   }
 
   const { q, tag, overdue, page, pageSize } = parsed.data;
+
+  // 「フォロー漏れ」は次回アクション予定日超過に加え、相手からの直近メールに
+  // 一定期間返信できていない連絡先も対象にする（src/lib/notify/followups.tsと共通の判定）。
+  const unansweredMap = overdue ? await getUnansweredContactIds() : new Map<string, Date>();
+  const unansweredIds = Array.from(unansweredMap.keys());
 
   const where: Prisma.ContactWhereInput = {
     AND: [
@@ -43,7 +49,14 @@ export async function GET(req: NextRequest) {
             },
           }
         : {},
-      overdue ? { nextActionDate: { lt: new Date() } } : {},
+      overdue
+        ? {
+            OR: [
+              { nextActionDate: { lt: new Date() } },
+              ...(unansweredIds.length > 0 ? [{ id: { in: unansweredIds } }] : []),
+            ],
+          }
+        : {},
     ],
   };
 
@@ -61,8 +74,13 @@ export async function GET(req: NextRequest) {
     prisma.contact.count({ where }),
   ]);
 
+  const itemsWithReason = items.map((item) => ({
+    ...item,
+    unansweredSince: unansweredMap.get(item.id)?.toISOString() ?? null,
+  }));
+
   return NextResponse.json({
-    items,
+    items: itemsWithReason,
     total,
     page,
     pageSize,

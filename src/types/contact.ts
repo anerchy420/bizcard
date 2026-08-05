@@ -26,6 +26,9 @@ export type ContactDto = {
   tags: ContactTagDto[];
   nextActionDate: string | null;
   nextActionNote: string | null;
+  // overdue=true での一覧取得時のみ設定される。相手からの最後の受信メール日時
+  // （一定期間返信できていない場合）。
+  unansweredSince?: string | null;
 };
 
 export type ContactListResponse = {
