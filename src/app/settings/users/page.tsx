@@ -16,7 +16,6 @@ export default async function UsersSettingsPage() {
 
   return (
     <div>
-      <h1 className="text-xl font-bold mb-1">メンバー管理</h1>
       <p className="text-sm text-slate-500 mb-6">
         チームで同じ連絡先データベースを共有できます。ADMINのみメンバーの追加・権限変更・削除が可能です。
       </p>
