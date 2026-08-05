@@ -297,10 +297,23 @@ migrate deploy`が別のエラーで失敗しました。
   （`datasource`ブロックの`url`指定）がv7では廃止されているため
   `Prisma schema validation - (get-config wasm)`エラーで失敗していました。
 - **修正**: `Dockerfile`のrunnerステージで、builderステージにある
-  `node_modules/prisma`・`node_modules/@prisma`（エンジンバイナリ含む）・
-  `node_modules/.bin/prisma`を明示的にコピーするようにしました。これにより
-  `npx prisma`はネットワーク経由の取得なしにローカルのv5系CLIを解決するように
-  なります（閉域網でのマイグレーション実行にも必要な修正です）。
+  `node_modules/prisma`・`node_modules/@prisma`（エンジンバイナリ含む）を
+  明示的にコピーするようにしました。これにより`npx prisma`はネットワーク経由の
+  取得なしにローカルのv5系CLIを解決するようになります（閉域網でのマイグレーション
+  実行にも必要な修正です）。
+- **追加の問題（同修正の直後に発覚）**: `node_modules/.bin/prisma`は実体が
+  `../prisma/build/index.js`へのシンボリックリンクですが、これをそのまま
+  builderステージから`COPY --from=builder`でコピーすると、Dockerのcross-stage
+  COPYがリンク先の実ファイル内容へ展開してしまい、シンボリックリンクとしては
+  コピーされませんでした。その結果、CLIが内部で`__dirname`基準に読み込む
+  `prisma_schema_build_bg.wasm`等の相対パス解決が、コピー先の物理的な配置
+  （`node_modules/.bin/`）を基準にしてしまい、`ENOENT`エラーで起動できませんでした。
+- **修正**: builderステージからのコピーはやめ、runnerステージ内で
+  `RUN ln -s ../prisma/build/index.js ./node_modules/.bin/prisma`により
+  シンボリックリンクをその場で作成するようにしました。ローカルで同じ構成
+  （`node_modules/prisma`・`@prisma`のみを再現し、その場でシンボリックリンクを
+  作成）を再現し、`npx prisma --version`が正しくローカルのv5.22.0を解決する
+  ことを確認済みです。
 
 ## 既知の課題
 

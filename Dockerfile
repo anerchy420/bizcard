@@ -39,7 +39,11 @@ COPY --from=builder /app/node_modules/tesseract.js ./node_modules/tesseract.js
 # スキーマ記法の非互換（Prisma 7で`datasource.url`が廃止）で失敗する。
 COPY --from=builder /app/node_modules/prisma ./node_modules/prisma
 COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
-COPY --from=builder /app/node_modules/.bin/prisma ./node_modules/.bin/prisma
+# 注意: builder側の node_modules/.bin/prisma (シンボリックリンク) をそのままcrossステージで
+# COPYすると、Docker側でリンク先の実ファイル内容に展開されてしまい、CLIが内部で
+# __dirname基準に読み込む prisma_schema_build_bg.wasm 等の相対パス解決が壊れて
+# ENOENTになる。そのため、このステージ内で改めてシンボリックリンクを作成する。
+RUN mkdir -p ./node_modules/.bin && ln -s ../prisma/build/index.js ./node_modules/.bin/prisma
 
 EXPOSE 3000
 CMD ["node", "server.js"]
