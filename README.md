@@ -355,6 +355,21 @@ migrate deploy`が別のエラーで失敗しました。
   standaloneサーバーを起動し、ブラウザ操作で名刺登録〜プレビュー表示〜連絡先詳細
   ページでの画像表示までを確認済みです。
 
+さらに**6件目**、上記の修正の副作用で発生した不具合です。購入者の実サーバーで
+`docker compose up -d --build`を実行したところ、`COPY --from=builder /app/public
+./public: not found`でDockerビルド自体が失敗しました。
+
+- **問題**: 5件目の修正で`public/uploads/`配下のファイル（`.gitkeep`含む）を
+  すべて削除した結果、Gitが`public/`配下のファイルを1つも追跡しなくなり、
+  `public/`ディレクトリごとGit管理外になっていました。Gitは空ディレクトリを
+  追跡しないため、`git clone`／`git pull`した直後の環境には`public/`
+  ディレクトリ自体が存在せず、`Dockerfile`の`COPY --from=builder /app/public
+  ./public`が失敗していました。開発時の作業ディレクトリには変更前からの
+  空フォルダが物理的に残っていたため、ローカルでは再現せず見落としていました。
+- **修正**: `public/.gitkeep`を追加し、`public/`ディレクトリをGit管理下に
+  戻しました。実際に`git clone`で全く新しい作業コピーを作り、`public/`が
+  存在することを確認済みです。
+
 ## 既知の課題
 
 - **npm audit**: Next.js 14系の最新（14.2.35）でもNext.js自体の複数のCVEが
