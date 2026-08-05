@@ -6,6 +6,7 @@ import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { recognizeBusinessCard } from "@/lib/ocr/tesseract";
 import { extractFields } from "@/lib/ocr/extract";
+import { CARD_UPLOAD_DIR } from "@/lib/uploads";
 
 export const runtime = "nodejs";
 
@@ -40,15 +41,14 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "ファイルサイズが大きすぎます（10MB以下）" }, { status: 400 });
   }
 
-  const uploadDir = path.join(process.cwd(), "public", "uploads");
-  await fs.mkdir(uploadDir, { recursive: true });
+  await fs.mkdir(CARD_UPLOAD_DIR, { recursive: true });
 
   const filename = `${randomUUID()}${ext}`;
-  const filePath = path.join(uploadDir, filename);
+  const filePath = path.join(CARD_UPLOAD_DIR, filename);
   const buffer = Buffer.from(await file.arrayBuffer());
   await fs.writeFile(filePath, buffer);
 
-  const imageUrl = `/uploads/${filename}`;
+  const imageUrl = `/api/uploads/${filename}`;
 
   try {
     const rawText = await recognizeBusinessCard(filePath);

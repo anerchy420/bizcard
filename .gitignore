@@ -1,8 +1,8 @@
 node_modules/
 .next/
 .env
-public/uploads/*
-!public/uploads/.gitkeep
+.env.local
+/uploads/
 next-env.d.ts
 *.tsbuildinfo
 /ocr-data/
