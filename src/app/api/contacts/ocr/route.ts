@@ -63,13 +63,14 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const [oriented, excludeCompanyNames] = await Promise.all([
-      resolveUpsideDown(axisCorrectedBuffer),
-      getOwnCompanyNames(),
-    ]);
+    const oriented = await resolveUpsideDown(axisCorrectedBuffer);
 
     await fs.writeFile(filePath, oriented.buffer);
     const imageUrl = `/api/uploads/${filename}`;
+
+    // 自社名除外リストの取得に失敗しても（未マイグレーション等）、OCR自体は
+    // 独立して成功させる。除外なしで抽出結果を返すだけに留める。
+    const excludeCompanyNames = await getOwnCompanyNames().catch(() => []);
 
     const extracted = extractFields(oriented.text, { excludeCompanyNames });
     return NextResponse.json({ imageUrl, rawText: oriented.text, extracted });

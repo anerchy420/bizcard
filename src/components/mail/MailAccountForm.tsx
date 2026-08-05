@@ -76,13 +76,19 @@ export function MailAccountForm() {
   const label = "block text-sm font-medium text-slate-600 mb-1";
 
   const fetchAccounts = useCallback(async () => {
-    const res = await fetch("/api/mail/accounts");
-    if (!res.ok) {
+    try {
+      const res = await fetch("/api/mail/accounts");
+      if (!res.ok) {
+        setError("メールアカウント一覧の取得に失敗しました");
+        setAccounts([]);
+        return;
+      }
+      const data = await res.json();
+      setAccounts(data.accounts);
+    } catch {
       setError("メールアカウント一覧の取得に失敗しました");
-      return;
+      setAccounts([]);
     }
-    const data = await res.json();
-    setAccounts(data.accounts);
   }, []);
 
   useEffect(() => {

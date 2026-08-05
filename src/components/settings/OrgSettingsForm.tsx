@@ -12,13 +12,19 @@ export function OrgSettingsForm() {
     "flex-1 rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-300";
 
   const fetchSettings = useCallback(async () => {
-    const res = await fetch("/api/settings/organization");
-    if (!res.ok) {
+    try {
+      const res = await fetch("/api/settings/organization");
+      if (!res.ok) {
+        setError("設定の取得に失敗しました");
+        setNames([]);
+        return;
+      }
+      const data = await res.json();
+      setNames(data.ownCompanyNames);
+    } catch {
       setError("設定の取得に失敗しました");
-      return;
+      setNames([]);
     }
-    const data = await res.json();
-    setNames(data.ownCompanyNames);
   }, []);
 
   useEffect(() => {
