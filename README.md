@@ -8,6 +8,8 @@
 - **セットアップ手順書（購入〜本番稼働まで）**: [docs/SETUP_GUIDE.md](docs/SETUP_GUIDE.md)
 - HTTPS化手順書: [docs/HTTPS_SETUP.md](docs/HTTPS_SETUP.md)
 - 使用許諾契約書たたき台: [EULA.md](EULA.md)
+- BOOTH販売ページ用テキスト・価格の提案（販売者向け、購入者には非公開）:
+  [docs/BOOTH_LISTING.md](docs/BOOTH_LISTING.md)
 
 ## 現在の実装状況
 
