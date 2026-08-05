@@ -21,7 +21,7 @@ model User {
 
   contacts        Contact[]        @relation("CreatedBy")
   interactionLogs InteractionLog[]
-  mailAccount     MailAccount?
+  mailAccounts    MailAccount[]
 }
 
 enum Role {
@@ -116,7 +116,11 @@ model InteractionLog {
 model MailAccount {
   id     String @id @default(cuid())
   user   User   @relation(fields: [userId], references: [id])
-  userId String @unique
+  userId String
+
+  // 同一ユーザーが複数のメールアドレス（会社用・個人用等）を使い分けられるよう、
+  // userIdの一意制約を外し複数件登録可能にしている。labelは一覧表示用の任意の名前。
+  label String?
 
   imapHost    String
   imapPort    Int
@@ -131,6 +135,8 @@ model MailAccount {
   smtpUseTls  Boolean @default(true)
 
   lastSyncedAt DateTime?
+
+  @@index([userId])
 }
 
 model EmailThread {

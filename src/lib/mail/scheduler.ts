@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { syncMailAccountForUser } from "@/lib/mail/sync";
+import { syncMailAccount } from "@/lib/mail/sync";
 import { checkAndNotifyOverdueFollowUps } from "@/lib/notify/followups";
 
 let started = false;
@@ -19,22 +19,22 @@ export function startMailSyncScheduler(): void {
   const intervalMs = intervalMinutes * 60 * 1000;
 
   const runOnce = async () => {
-    let accounts: { userId: string }[] = [];
+    let accounts: { id: string; userId: string }[] = [];
     try {
-      accounts = await prisma.mailAccount.findMany({ select: { userId: true } });
+      accounts = await prisma.mailAccount.findMany({ select: { id: true, userId: true } });
     } catch (e) {
       console.error("[mail-sync] failed to list mail accounts:", e);
       return;
     }
 
-    for (const { userId } of accounts) {
+    for (const { id, userId } of accounts) {
       try {
-        const result = await syncMailAccountForUser(userId);
+        const result = await syncMailAccount(id);
         console.log(
-          `[mail-sync] userId=${userId} fetched=${result.fetched} matched=${result.matched} created=${result.created} updated=${result.updated}`
+          `[mail-sync] accountId=${id} userId=${userId} fetched=${result.fetched} matched=${result.matched} created=${result.created} updated=${result.updated}`
         );
       } catch (e) {
-        console.error(`[mail-sync] userId=${userId} failed:`, e);
+        console.error(`[mail-sync] accountId=${id} userId=${userId} failed:`, e);
       }
     }
 

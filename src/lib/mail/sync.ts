@@ -34,11 +34,14 @@ export type SyncResult = {
 
 // 名刺の登録メールアドレスと一致するメールを自動的に連絡先へ紐付ける。
 // クラウド専用APIには依存せず、汎用IMAPで動作する。
-export async function syncMailAccountForUser(userId: string): Promise<SyncResult> {
-  const account = await prisma.mailAccount.findUnique({ where: { userId } });
+// 1ユーザーが複数のメールプロファイル（会社用・個人用等）を登録できるため、
+// userIdではなくMailAccount自体のidで対象を指定する。
+export async function syncMailAccount(accountId: string): Promise<SyncResult> {
+  const account = await prisma.mailAccount.findUnique({ where: { id: accountId } });
   if (!account) {
     throw new Error("メールアカウントが設定されていません");
   }
+  const userId = account.userId;
 
   const contacts = await prisma.contact.findMany({
     where: { email: { not: null } },
@@ -199,7 +202,7 @@ export async function syncMailAccountForUser(userId: string): Promise<SyncResult
   }
 
   await prisma.mailAccount.update({
-    where: { userId },
+    where: { id: accountId },
     data: { lastSyncedAt: new Date() },
   });
 
