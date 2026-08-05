@@ -285,6 +285,23 @@ src/
   OpenSSL 3.0系に対応したエンジンも生成されるようにし、`Dockerfile`のrunnerステージで
   `apk add --no-cache openssl`を実行して実行時にlibssl.so.3を確実に用意するようにしました。
 
+さらに**4件目**、同じ実機デプロイの中で発覚した不具合です。上記の修正で起動はできる
+ようになったものの、初回セットアップ手順にある`docker compose exec app npx prisma
+migrate deploy`が別のエラーで失敗しました。
+
+- **問題**: Next.jsのstandalone出力は本番実行に必要な依存のみをトレースしてコピーする
+  ため、`prisma`パッケージ（マイグレーション等を行うCLI本体、devDependencies）が
+  ランナーイメージに含まれていませんでした。そのため`npx prisma`実行時にローカルの
+  Prisma CLIが見つからず、npmレジストリから**最新のメジャーバージョン**（v7系）を
+  その場で取得してしまい、本プロジェクトが使うv5系のスキーマ記法
+  （`datasource`ブロックの`url`指定）がv7では廃止されているため
+  `Prisma schema validation - (get-config wasm)`エラーで失敗していました。
+- **修正**: `Dockerfile`のrunnerステージで、builderステージにある
+  `node_modules/prisma`・`node_modules/@prisma`（エンジンバイナリ含む）・
+  `node_modules/.bin/prisma`を明示的にコピーするようにしました。これにより
+  `npx prisma`はネットワーク経由の取得なしにローカルのv5系CLIを解決するように
+  なります（閉域網でのマイグレーション実行にも必要な修正です）。
+
 ## 既知の課題
 
 - **npm audit**: Next.js 14系の最新（14.2.35）でもNext.js自体の複数のCVEが

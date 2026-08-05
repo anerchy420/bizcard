@@ -32,6 +32,14 @@ COPY --from=builder /app/ocr-data ./ocr-data
 # ビルドを壊さず気づきにくい不具合のため、明示的に上書きコピーする。
 COPY --from=builder /app/node_modules/tesseract.js-core ./node_modules/tesseract.js-core
 COPY --from=builder /app/node_modules/tesseract.js ./node_modules/tesseract.js
+# `docker compose exec app npx prisma migrate deploy` を実行できるようにするため、
+# Prisma CLI本体とエンジンバイナリ(devDependencies)も明示的に同梱する。
+# standalone出力の依存トレースは本番コードの実行に必要な依存のみを含みCLIは含まれないため、
+# 同梱しないと npx がローカルに見つけられず、レジストリから最新メジャーバージョンを取得してしまい、
+# スキーマ記法の非互換（Prisma 7で`datasource.url`が廃止）で失敗する。
+COPY --from=builder /app/node_modules/prisma ./node_modules/prisma
+COPY --from=builder /app/node_modules/@prisma ./node_modules/@prisma
+COPY --from=builder /app/node_modules/.bin/prisma ./node_modules/.bin/prisma
 
 EXPOSE 3000
 CMD ["node", "server.js"]
