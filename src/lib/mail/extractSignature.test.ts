@@ -48,4 +48,36 @@ ${"本文が続きます。\n".repeat(20)}山田太郎
     expect(result.title).toBeUndefined();
     expect(result.phone).toBeUndefined();
   });
+
+  it("strips a leading quote marker from a reply-quoted signature line", () => {
+    const text = `--
+> 遠藤
+> 創意ラボ株式会社
+> 03-1111-2222`;
+    const result = extractSignatureFields(text);
+    expect(result.companyName).toBe("創意ラボ株式会社");
+  });
+
+  it("strips a leading bullet decoration from a signature line", () => {
+    const text = `--
+■ 株式会社ハイパー
+田中`;
+    const result = extractSignatureFields(text);
+    expect(result.companyName).toBe("株式会社ハイパー");
+  });
+
+  it("does not treat a self-introduction sentence as a company name", () => {
+    const text = `お世話になっております。創意ラボ株式会社の遠藤と申します。
+本件よろしくお願いいたします。`;
+    const result = extractSignatureFields(text);
+    expect(result.companyName).toBeUndefined();
+  });
+
+  it("excludes a configured own-company name from the extracted companyName", () => {
+    const text = `--
+遠藤
+創意ラボ株式会社`;
+    const result = extractSignatureFields(text, { excludeCompanyNames: ["創意ラボ株式会社"] });
+    expect(result.companyName).toBeUndefined();
+  });
 });

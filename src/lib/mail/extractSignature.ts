@@ -22,15 +22,33 @@ const COMPANY_KEYWORDS = [
 ];
 const DEPARTMENT_KEYWORDS = ["部", "課", "室", "グループ", "本部", "事業部", "Division", "Department"];
 const SIGNATURE_DELIMITER_RE = /^(--\s*$|[-=_─━]{3,}$)/;
+// 引用符(">")や箇条書き記号など、署名欄以外の本文行に付きがちな装飾を先頭から取り除く
+const LEADING_DECORATION_RE = /^[>＞・*■□●○◆▼\-\s]+/;
+// 文章の断片（「〜と申します。」等）を会社名として誤抽出しないための簡易判定。
+// 署名欄の会社名行は句読点を含まず短いのが通常のため、それを外れるものは除外する。
+function looksLikeCleanLine(line: string): boolean {
+  return line.length <= 40 && !line.includes("。") && !line.includes("、");
+}
 
 function getSignatureLines(text: string): string[] {
   const lines = text.split("\n").map((l) => l.trim());
   const delimiterIndex = lines.findIndex((l) => SIGNATURE_DELIMITER_RE.test(l));
   const tail = delimiterIndex >= 0 ? lines.slice(delimiterIndex + 1) : lines.slice(-12);
-  return tail.filter(Boolean).slice(0, 15);
+  return tail
+    .map((l) => l.replace(LEADING_DECORATION_RE, "").trim())
+    .filter(Boolean)
+    .slice(0, 15);
 }
 
-export function extractSignatureFields(text: string): SignatureFields {
+export type ExtractSignatureOptions = {
+  // 自社名など、会社名候補から除外したい文字列（部分一致）。
+  excludeCompanyNames?: string[];
+};
+
+export function extractSignatureFields(text: string, options?: ExtractSignatureOptions): SignatureFields {
+  const excludeCompanyNames = (options?.excludeCompanyNames ?? [])
+    .map((n) => n.trim())
+    .filter(Boolean);
   const lines = getSignatureLines(text);
   const result: SignatureFields = {};
   const consumed = new Set<number>();
@@ -50,7 +68,16 @@ export function extractSignatureFields(text: string): SignatureFields {
 
   lines.forEach((line, i) => {
     if (consumed.has(i)) return;
-    if (COMPANY_KEYWORDS.some((k) => line.includes(k)) && !result.companyName) {
+    if (!COMPANY_KEYWORDS.some((k) => line.includes(k))) return;
+    if (!looksLikeCleanLine(line)) return; // 引用元の文章断片等は会社名として扱わない
+
+    const isOwnCompany = excludeCompanyNames.some((name) => line.includes(name));
+    if (isOwnCompany) {
+      consumed.add(i);
+      return;
+    }
+
+    if (!result.companyName) {
       result.companyName = line;
       consumed.add(i);
     }

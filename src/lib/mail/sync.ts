@@ -4,6 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { decryptSecret } from "@/lib/crypto";
 import { extractMeetingUrl, extractMeetingDateTime } from "@/lib/mail/extractMeeting";
 import { extractSignatureFields } from "@/lib/mail/extractSignature";
+import { getOwnCompanyNames } from "@/lib/orgSettings";
 
 const DEFAULT_LOOKBACK_DAYS = 180;
 const CANDIDATE_MAILBOXES = ["INBOX", "Sent", "Sent Messages", "Sent Items"];
@@ -42,6 +43,9 @@ export async function syncMailAccount(accountId: string): Promise<SyncResult> {
     throw new Error("メールアカウントが設定されていません");
   }
   const userId = account.userId;
+
+  // 署名欄からの会社名抽出で自社名を取引先として誤登録しないよう、事前に一度だけ取得しておく
+  const excludeCompanyNames = await getOwnCompanyNames().catch(() => []);
 
   const contacts = await prisma.contact.findMany({
     where: { email: { not: null } },
@@ -136,7 +140,13 @@ export async function syncMailAccount(accountId: string): Promise<SyncResult> {
           }
 
           if (!matchedContactId && unregisteredFromAddr && bodyText) {
-            const newId = await createContactFromSignature(userId, unregisteredFromAddr, fromName, bodyText);
+            const newId = await createContactFromSignature(
+              userId,
+              unregisteredFromAddr,
+              fromName,
+              bodyText,
+              excludeCompanyNames
+            );
             if (newId) {
               matchedContactId = newId;
               emailToContactId.set(unregisteredFromAddr, newId);
@@ -152,7 +162,7 @@ export async function syncMailAccount(accountId: string): Promise<SyncResult> {
           const meetingAt = bodyText ? extractMeetingDateTime(bodyText, receivedAt) : null;
 
           if (matchedViaFrom && bodyText) {
-            await applySignatureToContact(matchedContactId, bodyText);
+            await applySignatureToContact(matchedContactId, bodyText, excludeCompanyNames);
           }
 
           const fromAddress = envelope?.from?.[0]?.address ?? "";
@@ -215,9 +225,10 @@ async function createContactFromSignature(
   userId: string,
   email: string,
   fromName: string | undefined,
-  bodyText: string
+  bodyText: string,
+  excludeCompanyNames: string[]
 ): Promise<string | null> {
-  const fields = extractSignatureFields(bodyText);
+  const fields = extractSignatureFields(bodyText, { excludeCompanyNames });
   if (!fields.companyName && !fields.title) {
     return null;
   }
@@ -263,8 +274,12 @@ async function createContactFromSignature(
 }
 
 // メール署名欄の抽出結果を、連絡先の「空欄の項目」にのみ反映する（既存値は上書きしない）。
-async function applySignatureToContact(contactId: string, bodyText: string): Promise<void> {
-  const fields = extractSignatureFields(bodyText);
+async function applySignatureToContact(
+  contactId: string,
+  bodyText: string,
+  excludeCompanyNames: string[]
+): Promise<void> {
+  const fields = extractSignatureFields(bodyText, { excludeCompanyNames });
   if (!fields.companyName && !fields.department && !fields.title && !fields.phone && !fields.mobilePhone) {
     return;
   }
